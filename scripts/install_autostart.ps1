@@ -4,7 +4,10 @@
 #      no time limit, restarted by Task Scheduler if it dies; started now too.
 #   2. task "AlgoTradeDailyToken": re-pointed at THIS repo (it was registered
 #      from d:\repos\algo-trade and failed every morning); 08:00 daily prompt.
-#   3. desktop shortcuts: "Algotime Control" (menu), "Algotime Start", "Algotime Stop".
+#   3. desktop shortcuts, both with the Algotime logo: "Algotime" (one click
+#      starts the app when it is down, offers to stop it when it is up) and
+#      "Algotime Control" (full menu). The older separate Start/Stop
+#      shortcuts are removed.
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\install_autostart.ps1
 #   powershell -ExecutionPolicy Bypass -File scripts\install_autostart.ps1 -Remove
@@ -20,11 +23,13 @@ $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "algotime_lib.ps1")
 
 $desktop = [Environment]::GetFolderPath("Desktop")
+$icon = Join-Path $script:Repo "static\img\algotime.ico"
+if (-not (Test-Path $icon)) { $icon = "%SystemRoot%\System32\shell32.dll,137" }
 $shortcuts = @(
-    @{ name = "Algotime Control"; args = "";                 icon = "%SystemRoot%\System32\shell32.dll,137" },
-    @{ name = "Algotime Start";   args = "-Action start";    icon = "%SystemRoot%\System32\shell32.dll,137" },
-    @{ name = "Algotime Stop";    args = "-Action stop";     icon = "%SystemRoot%\System32\shell32.dll,131" }
+    @{ name = "Algotime";         args = "-Action toggle";   icon = $icon; desc = "Algotime dashboard: start when down, stop when up" },
+    @{ name = "Algotime Control"; args = "";                 icon = $icon; desc = "Algotime dashboard: control panel (status, token, gap fill)" }
 )
+$retired = @("Algotime Start", "Algotime Stop")
 
 if ($Remove) {
     foreach ($n in $script:SupervisorTask) {
@@ -35,8 +40,8 @@ if ($Remove) {
             Write-Host "  removed task $n"
         }
     }
-    foreach ($s in $shortcuts) {
-        $p = Join-Path $desktop ($s.name + ".lnk")
+    foreach ($n in ($shortcuts.name + $retired)) {
+        $p = Join-Path $desktop ($n + ".lnk")
         if (Test-Path $p) { Remove-Item $p; Write-Host "  removed $p" }
     }
     Write-Host "  autostart removed (the app itself was not stopped; use Algotime Control > Stop)."
@@ -83,9 +88,13 @@ foreach ($s in $shortcuts) {
     $lnk.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$panel`" " + $s.args
     $lnk.WorkingDirectory = $script:Repo
     $lnk.IconLocation = $s.icon
-    $lnk.Description = "Algotime dashboard: " + $(if ($s.args) { $s.args } else { "control panel" })
+    $lnk.Description = $s.desc
     $lnk.Save()
     Write-Host ("  shortcut {0}\{1}.lnk" -f $desktop, $s.name)
+}
+foreach ($n in $retired) {
+    $p = Join-Path $desktop ($n + ".lnk")
+    if (Test-Path $p) { Remove-Item $p -ErrorAction SilentlyContinue; Write-Host "  removed retired shortcut $p" }
 }
 # The old "Algo Trade" shortcut points at d:\repos\algo-trade\start_app.bat, which
 # no longer exists. Report it; remove it by hand if you like.

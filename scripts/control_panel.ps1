@@ -2,14 +2,16 @@
 # Desktop control panel for the Algotime dashboard.
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\control_panel.ps1            # menu
-#   powershell -ExecutionPolicy Bypass -File scripts\control_panel.ps1 -Action start|stop|restart|status|token|fill|open
+#   powershell -ExecutionPolicy Bypass -File scripts\control_panel.ps1 -Action start|stop|toggle|restart|status|token|fill|open
 #
 # "Start" starts the supervisor task (which starts and then keeps the app
 # alive); "Stop" stops the supervisor first and then the app, so it stays down.
+# "Toggle" is what the single "Algotime" desktop shortcut runs: it starts the
+# app when it is down and offers to stop it when it is up.
 # Secrets are shown masked (last 4 characters only).
 
 param(
-    [ValidateSet("", "menu", "start", "stop", "restart", "status", "token", "fill", "open", "autostart-on", "autostart-off")]
+    [ValidateSet("", "menu", "start", "stop", "toggle", "restart", "status", "token", "fill", "open", "autostart-on", "autostart-off")]
     [string] $Action = ""
 )
 
@@ -142,7 +144,8 @@ function Do-Stop {
     $algo = Get-Json "/api/algo/paper" 5
     if ($algo -and [int]$algo.open_count -gt 0) {
         Line ("  WARNING: {0} paper positions are open; stopping drops them without an exit record." -f $algo.open_count)
-        if ($Action) { Line "  (non-interactive: stopping anyway)" }
+        if ($Action -eq "toggle") { }   # Do-Toggle already showed the count and asked
+        elseif ($Action) { Line "  (non-interactive: stopping anyway)" }
         else { $a = Read-Host "  Type YES to stop anyway"; if ($a -ne "YES") { Line "  left running"; return } }
     }
     $s = Stop-App
@@ -150,6 +153,29 @@ function Do-Stop {
 }
 
 function Do-Restart { Do-Stop; Start-Sleep -Seconds 2; Do-Start }
+
+function Do-Toggle {
+    # One shortcut for both directions. Starting is harmless, so it just goes;
+    # stopping asks, because a stray double-click during the session would
+    # drop the feed and any open paper positions.
+    $running = (Get-AppProcess) -or (Test-PortListening)
+    if (-not $running) {
+        Write-Host "  Dashboard is NOT running  ->  starting it." -ForegroundColor Green
+        Do-Start
+        return
+    }
+    Write-Host "  Dashboard is RUNNING." -ForegroundColor Yellow
+    $algo = Get-Json "/api/algo/paper" 5
+    if ($algo -and [int]$algo.open_count -gt 0) {
+        Write-Host ("  {0} paper positions are open - stopping now drops them." -f $algo.open_count) -ForegroundColor Red
+    }
+    $a = ("" + (Read-Host "  Stop it?  [Y] yes   [O] open dashboard instead   [Enter] leave it running")).Trim().ToUpper()
+    switch ($a) {
+        "Y" { Do-Stop }
+        "O" { Do-Open; Line "  left running" }
+        default { Line "  left running" }
+    }
+}
 
 function Do-Token {
     $pre = Join-Path $script:Repo "scripts\preflight_token.py"
@@ -184,6 +210,7 @@ function Do-Autostart {
 switch ($Action) {
     "start"         { Show-Status; Do-Start;   Start-Sleep 3; exit }
     "stop"          { Show-Status; Do-Stop;    Start-Sleep 3; exit }
+    "toggle"        { Show-Status; Do-Toggle;  Start-Sleep 3; exit }
     "restart"       { Show-Status; Do-Restart; Start-Sleep 3; exit }
     "status"        { Show-Status; Read-Host "  Enter to close" | Out-Null; exit }
     "token"         { Do-Token;   Start-Sleep 3; exit }
