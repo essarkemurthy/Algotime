@@ -47,16 +47,23 @@ if ($NoRestart) {
     exit 0
 }
 
-# Restart so the new token is actually picked up. Skipped when nothing is
-# listening - the launcher will read the fresh token on next start anyway.
+# Hand the token to the running app (it reconnects in place and runs its gap
+# fill) - no restart, so nothing in memory is lost. When nothing is listening
+# the supervisor / launcher reads the fresh token on the next start anyway.
 $listening = Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue
 if ($listening) {
     Write-Host ""
-    Write-Host "  Restarting the dashboard to pick up the new token..."
-    & powershell -NoProfile -ExecutionPolicy Bypass `
-        -File (Join-Path $repo "scripts\restart_app.ps1") -Force
+    Write-Host "  Handing the token to the running dashboard..."
+    . (Join-Path $PSScriptRoot "algotime_lib.ps1")
+    $ok = Push-TokenToApp
+    if ($ok) { Write-Host "  Dashboard connected to Breeze." }
+    else {
+        Write-Host "  Dashboard did not connect; restarting it with the new token..."
+        & powershell -NoProfile -ExecutionPolicy Bypass `
+            -File (Join-Path $repo "scripts\restart_app.ps1") -Force
+    }
 } else {
-    Write-Host "  Dashboard is not running - start it from the desktop shortcut."
+    Write-Host "  Dashboard is not running - the supervisor or the desktop shortcut will start it with this token."
 }
 
 Write-Host ""

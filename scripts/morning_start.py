@@ -87,15 +87,19 @@ def main():
     code, _ = _post(host, "/api/paper/reset", {})
     print("Paper account reset for the new day." if code == 200 else "Paper reset skipped.")
 
-    # 3. arm the algo engine(s)
-    cfg = {"trade_intraday": True}
+    # 3. report the engine state the app restored from data/algo_paper.json.
+    # This script no longer arms anything: until 2026-12-09 it posted
+    # trade_intraday=True every morning, silently re-enabling the cash engine the
+    # operator had switched off on 2026-11-26 (options-only, NIFTY-only). Engine
+    # gates are changed on the paper page, and persist across restarts.
     if args.options:
-        cfg["trade_options"] = True
-    code, snap = _post(host, "/api/algo/paper/config", cfg)
+        print("(--options is ignored: engine gates are no longer changed from here)")
+    snap = _get(host, "/api/algo/paper")
     c = snap.get("config", {})
-    print(f"Algo engines — intraday: {c.get('trade_intraday')}  options: {c.get('trade_options')}")
+    print(f"Algo engines — intraday: {c.get('trade_intraday')}  options: {c.get('trade_options')}"
+          f"  underlyings: {c.get('option_underlyings')}")
     print(f"Enabled strategies: {[s['strategy'] for s in snap.get('strategies', []) if s.get('enabled')]}")
-    print("Ready. The algo will trade enabled signals in the entry window and square off at 15:15.")
+    print("Ready. Enabled engines trade their signals in the entry window and square off at 15:15.")
 
 
 if __name__ == "__main__":
