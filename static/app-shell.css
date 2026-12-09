@@ -62,6 +62,10 @@ body { background: var(--bg-page); }
   font-weight: 700;
   margin-left: 0;
 }
+.brand-logo {
+  height: 30px; width: 30px; flex: none; display: block;
+  object-fit: contain; border-radius: 6px;
+}
 .brand-orb {
   width: 16px; height: 16px; border-radius: 999px;
   background: radial-gradient(circle at 30% 30%, var(--tu-teal-300), var(--appbar-accent) 70%);
