@@ -10,12 +10,12 @@ from __future__ import annotations
 import logging
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import pandas as pd
 
-from strategies.common import Bar
+from strategies.common import Bar, resample, split_sessions
 from .config import MonitorConfig
 from .feed import BarBuilder
 from .guards import GuardContext, GuardResult, Guards
@@ -48,12 +48,15 @@ class Engine:
                  levels: Optional[LevelMonitor] = None) -> None:
         self.cfg, self.strategies, self.journal, self.notifier, self.clock = cfg, strategies, journal, notifier, clock
         self.chain = chain
-        self.guards = Guards(cfg.guards, cfg.options.lot_size)
-        self.tracker = OutcomeTracker(journal, notifier.info, cfg.options.lot_size)
-        self.levels = levels or LevelMonitor(cfg.levels_enabled, notifier.info)
+        self.lot = cfg.options.lot_size * cfg.inr_per_point       # rupees per point per lot-equivalent
+        self.guards = Guards(cfg.guards, self.lot)
+        self.tracker = OutcomeTracker(journal, notifier.info, self.lot)
+        self.levels = levels or LevelMonitor(cfg.levels_enabled, notifier.info, cfg.symbol)
         self.sizes: Dict[int, List[LoadedStrategy]] = defaultdict(list)
         for s in strategies:
             self.sizes[s.adapter.bar_minutes].append(s)
+        if not self.sizes:                 # levels/heartbeat-only mode: still build bars for the level monitor
+            self.sizes[cfg.feed.bar_minutes] = []
         self.builders: Dict[int, BarBuilder] = {}
         self.sessions: Dict[int, Dict[date, List[Bar]]] = {n: {} for n in self.sizes}
         self.day_states: Dict[Tuple[str, date], Any] = {}
@@ -72,7 +75,14 @@ class Engine:
         rows = [(b.ts, b.open, b.high, b.low, b.close, b.volume) for b in bars_1m if exclude is None or b.ts.date() != exclude]
         df = pd.DataFrame(rows, columns=["ts", "open", "high", "low", "close", "volume"])
         for n, strats in self.sizes.items():
-            self.sessions[n] = strats[0].adapter.prepare(df) if len(df) else {}
+            if not len(df):
+                self.sessions[n] = {}
+            elif strats:
+                self.sessions[n] = strats[0].adapter.prepare(df)
+            else:
+                f = self.cfg.feed
+                self.sessions[n] = split_sessions(resample(df, n, f.session_open, f.session_close), 1,
+                                                  exclude_weekends=not self.cfg.is_crypto)
         log.info("history loaded: %s", {n: len(s) for n, s in self.sessions.items()})
 
     def start_day(self, d: date, restarted: bool = False) -> None:
@@ -111,7 +121,8 @@ class Engine:
                 self._on_bar(n, b5, now)
         if bars:
             self.tracker.on_1m(bars)
-            self.levels.on_1m(bars)
+            quiet = now - timedelta(minutes=self.cfg.guards.stale_restart_minutes) if self.restarted else None
+            self.levels.on_1m(bars, quiet_before=quiet)
         return self.outcomes[before:]
 
     def _on_bar(self, n: int, b5: Bar5m, now: datetime) -> None:
@@ -159,7 +170,7 @@ class Engine:
         res: GuardResult = self.guards.evaluate(ctx)
         if not b5.complete:
             res.triggered.append(G_INCOMPLETE)
-        text = format_alert(sig, option, res, self.cfg.options.lot_size, self.cfg.symbol)
+        text = format_alert(sig, option, res, self.lot, self.cfg.symbol)
         if res.triggered:
             sid = self.journal.record_signal(sig, now, res.triggered, option.as_dict() if option else None,
                                              "SUPPRESSED", False, text)

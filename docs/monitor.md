@@ -127,6 +127,40 @@ Known approximation: PCL-15 alerts the **first** setup of the day only (the back
 after a simulated exit) and plans stop/targets from the signal close rather than the next
 bar's open, so its parity is partial; ORBX-15 and ORB-CPR-15 are exact.
 
+## Bitcoin provision (Delta Exchange India)
+
+The same engine can watch **BTCUSD** (Delta India perpetual, 0.001 BTC per contract,
+quoted and settled in USD) through `algotime/monitor/delta.py`, a read-only REST client:
+candles, products, tickers and the wallet-balances probe, all `GET`. It has no code path
+for an order; `tests/test_monitor_no_orders.py` fails if a Delta order path or a non-GET
+verb ever appears.
+
+```
+python scripts/delta_check.py                       # key probe (masked), contract spec, last candles
+python scripts/delta_check.py --csv data/btc_1m.csv --days 30   # 1-minute bars for replay --csv
+python -m algotime.monitor --config config.btc.yaml --dry-run
+```
+
+- **Credentials**: `DELTA_API_KEY` / `DELTA_API_SECRET` in `.env`, created with *Read Data*
+  permission only and this machine's IP whitelisted. Candles are public, so the key is
+  optional; when present it is probed once on start and a rejected key goes out as
+  `SESSION EXPIRED` (retry every 2 minutes). `DELTA_BASE_URL` switches to the testnet.
+- **Sessions**: `market: crypto`, `session_open: "00:00"`, `session_close: "24:00"`. One
+  session per IST calendar day, every day; the day rolls over at midnight and the summary
+  for it goes out at `summary_time` (00:05) the next morning. Warm-up is `warmup_sessions`
+  calendar days of 1-minute bars (30 days = 44,640 bars, 23 calls, about 15 s).
+- **No strategy is registered for Bitcoin.** The NSE modules are NIFTY session strategies
+  (opening range at 09:15, exits at 15:15) and the ledger forbids reusing them untested.
+  A BTC idea follows the same path: `hypotheses/<id>.md`, owner approval, backtest, ledger
+  row, then an adapter in `registry.py`. Until then `strategies: []` and the monitor runs
+  in **levels/heartbeat mode**: previous-day high/low, pivot, CPR and VWAP crossings
+  (one message per level per day), `alive` every 60 minutes, `FEED STALLED`, daily summary.
+  On a restart, crossings older than `stale_restart_minutes` are marked but not re-sent.
+- **Money**: guards are in rupees. `inr_per_point` converts a 1 USD move per contract
+  (0.001 USD) into rupees; set it from USDINR. Options are off (`options.enabled: false`).
+- **Rate limits**: Delta allows 20,000 weight per 5 minutes; candles weigh 3. The monitor
+  uses about 6 weight a minute while polling.
+
 ## 30-session paper protocol (enforced by you, not by code)
 
 1. Run the monitor for at least **30 sessions** with every alert journaled before any real

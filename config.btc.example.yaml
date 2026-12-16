@@ -1,0 +1,57 @@
+# algotime.monitor - Bitcoin provision on Delta Exchange India (copy to config.btc.yaml).
+# Alerts only. The monitor cannot place orders on any venue. No secrets here:
+# DELTA_API_KEY / DELTA_API_SECRET and the Telegram token live in .env.
+#
+# Status (2026-12-17): there is NO registered or validated Bitcoin strategy.
+# Per hypotheses/ledger.md a BTC idea starts as hypotheses/<id>.md, is approved
+# by the owner, gets a ledger row and an adapter in algotime/monitor/registry.py,
+# and only a non-FAILED status loads. Until then this config runs the feed,
+# heartbeat and level crossings (PDH / PDL / pivot / CPR / VWAP) on BTCUSD.
+market: crypto
+symbol: BTCUSD                 # perpetual future on Delta India (verify with scripts/delta_check.py)
+exchange: DELTA
+
+strategies: []                 # nothing registered for BTC; see docs/monitor.md
+holidays: []                   # crypto trades every day
+
+# Rupees per 1 USD move in BTC per "lot-equivalent". Delta India BTCUSD is a
+# 0.001 BTC contract quoted and settled in USD (checked 2026-12-17 with
+# scripts/delta_check.py), so a 1 USD move is 0.001 USD x USDINR per contract.
+# 0.09 assumes USDINR ~ 90; update it when the rate moves.
+inr_per_point: 0.09
+
+journal_path: data/monitor_btc_journal.sqlite
+log_path: logs/monitor_btc.log
+heartbeat_minutes: 60
+summary_time: "00:05"          # summary for the IST day that ended at midnight
+levels_enabled: true           # one message per level per day
+
+guards:
+  daily_loss_limit_inr: 3750
+  max_alerts_per_day: 2
+  cutoff: "23:00"              # no alert whose signal bar closes after this (IST)
+  min_bar_index: 3
+  risk_cap_inr: 2300
+  gap_atr_max: 1.0             # |00:00 open - previous day close| > ATR(14) suppresses (near zero on a 24x7 market)
+  cooldown_bars: 3
+  stale_restart_minutes: 10
+
+options:
+  enabled: false               # no option suggestion for BTC (Delta options are not wired; informational only anyway)
+  lot_size: 1                  # one contract
+  strike_step: 200
+  width: 1000
+  premium_stop_pct: 0.40
+  wide_spread_pct: 0.03
+  stale_seconds: 90
+  min_sessions_to_expiry: 1
+
+feed:
+  poll_seconds: 30
+  bar_minutes: 5
+  session_open: "00:00"        # one session per IST calendar day
+  session_close: "24:00"       # never closes; the day rolls over at midnight
+  warmup_sessions: 30          # calendar days of 1-minute history to seed ATR/ADX/RSI (30 x 1440 bars)
+  stall_minutes: 3
+  backoff_seconds: [30, 60, 120, 300]
+  bucket_grace_seconds: 90

@@ -4,7 +4,7 @@ The index has no volume, so "VWAP" is the cumulative mean of the typical price,
 the same stand-in the dashboard uses."""
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime, timedelta
 from typing import Callable, Dict, List, Optional
 
 from strategies.pcl_nifty import pivot_levels
@@ -12,8 +12,8 @@ from .types import Bar1m
 
 
 class LevelMonitor:
-    def __init__(self, enabled: bool, notify: Callable[[str], None]) -> None:
-        self.enabled, self.notify = enabled, notify
+    def __init__(self, enabled: bool, notify: Callable[[str], None], symbol: str = "NIFTY") -> None:
+        self.enabled, self.notify, self.symbol = enabled, notify, symbol
         self.levels: Dict[str, float] = {}
         self.fired: set = set()
         self._tp_sum = 0.0
@@ -31,7 +31,9 @@ class LevelMonitor:
     def vwap(self) -> Optional[float]:
         return self._tp_sum / self._n if self._n else None
 
-    def on_1m(self, bars: List[Bar1m]) -> List[str]:
+    def on_1m(self, bars: List[Bar1m], quiet_before: Optional[datetime] = None) -> List[str]:
+        """Feed 1-minute bars. Crossings on bars older than `quiet_before` (a
+        restart rebuilding the day) are marked fired but not announced."""
         out: List[str] = []
         for b in bars:
             self._tp_sum += (b.high + b.low + b.close) / 3.0
@@ -45,8 +47,10 @@ class LevelMonitor:
                         continue
                     if (self._prev_close - level) * (b.close - level) < 0:
                         side = "above" if b.close > level else "below"
-                        msg = f"LEVEL {b.ts:%H:%M}: NIFTY crossed {side} {name} {level:,.1f} (close {b.close:,.1f})"
+                        msg = f"LEVEL {b.ts:%H:%M}: {self.symbol} crossed {side} {name} {level:,.1f} (close {b.close:,.1f})"
                         self.fired.add(name)
+                        if quiet_before is not None and b.ts < quiet_before:
+                            continue
                         out.append(msg)
                         self.notify(msg)
             self._prev_close = b.close

@@ -13,11 +13,12 @@ class Health:
         self.cfg, self.journal, self.notify = cfg, journal, notify
         self.last_heartbeat: Optional[datetime] = None
         self.stalled = False
-        self.summary_sent_for: Optional[date] = None
+        saved = journal.get_state("summary_sent_for", "")
+        self.summary_sent_for: Optional[date] = date.fromisoformat(saved) if saved else None   # survives restarts
         self.signals_today = 0
 
     def in_session(self, now: datetime) -> bool:
-        return self.cfg.feed.session_open <= now.time() < self.cfg.feed.session_close
+        return self.cfg.calendar.in_session(now)
 
     def tick(self, now: datetime, last_bar_ts: Optional[datetime], feed_ok: bool, failures: int) -> None:
         if self.in_session(now):
@@ -43,9 +44,11 @@ class Health:
                 self.stalled = False
                 self.journal.add_event("recovered", f"last bar {ref}", now)
                 self.notify(f"FEED RECOVERED {now:%H:%M}: bars flowing again (last {ref:%H:%M})")
-        if now.time() >= self.cfg.summary_time and self.summary_sent_for != now.date():
-            self.summary_sent_for = now.date()
-            self.notify(self.daily_summary(now.date()))
+        target = self.cfg.calendar.summary_date(now)      # yesterday on a 24x7 market
+        if now.time() >= self.cfg.summary_time and self.summary_sent_for != target:
+            self.summary_sent_for = target
+            self.journal.set_state("summary_sent_for", target.isoformat())
+            self.notify(self.daily_summary(target))
 
     def daily_summary(self, d: date) -> str:
         sigs = self.journal.signals_on(d)

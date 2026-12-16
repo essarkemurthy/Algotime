@@ -19,6 +19,8 @@ def _time(v: Any, default: time) -> time:
     if isinstance(v, time):
         return v
     h, m = str(v).split(":")[:2]
+    if int(h) >= 24:                      # "24:00": a market that never closes (crypto)
+        return time.max
     return time(int(h), int(m))
 
 
@@ -67,8 +69,10 @@ class FeedConfig:
 
 @dataclass
 class MonitorConfig:
+    market: str = "nse"                     # nse | crypto (24x7 sessions, one per IST calendar day)
     symbol: str = "NIFTY"
-    exchange: str = "NSE"
+    exchange: str = "NSE"                   # NSE (Breeze) | DELTA (Delta Exchange India, read-only REST)
+    inr_per_point: float = 1.0              # rupees per index point per lot-equivalent (crypto: contract value x USDINR)
     strategies: List[str] = field(default_factory=list)
     holidays: List[date] = field(default_factory=list)
     journal_path: str = "data/monitor_journal.sqlite"
@@ -88,6 +92,16 @@ class MonitorConfig:
     def journal_file(self) -> Path:
         p = Path(self.journal_path)
         return p if p.is_absolute() else ROOT / p
+
+    @property
+    def is_crypto(self) -> bool:
+        return self.market.lower() == "crypto"
+
+    @property
+    def calendar(self):
+        from .calendar import MarketCalendar
+        return MarketCalendar(self.market.lower(), tuple(self.holidays), self.feed.session_open,
+                              self.feed.session_close, self.summary_time)
 
 
 def _fill(dc_type, data: Dict[str, Any]):
@@ -114,6 +128,10 @@ def load_config(path: Optional[str] = None, env: Optional[Dict[str, str]] = None
     cfg.guards = _fill(GuardConfig, data.get("guards") or {})
     cfg.options = _fill(OptionConfig, data.get("options") or {})
     cfg.feed = _fill(FeedConfig, data.get("feed") or {})
+    cfg.market = str(cfg.market).lower()
+    if cfg.market not in ("nse", "crypto"):
+        raise ValueError(f"market must be nse or crypto, got {cfg.market!r}")
+    cfg.exchange = str(cfg.exchange).upper()
     cfg.telegram_bot_token = env.get("TELEGRAM_BOT_TOKEN", "")
     cfg.telegram_chat_id = env.get("TELEGRAM_CHAT_ID", "")
     return cfg

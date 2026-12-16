@@ -21,6 +21,7 @@ from typing import Callable, Dict, Iterable, List, Optional, Protocol, Tuple
 from zoneinfo import ZoneInfo
 
 from strategies.common import Bar
+from .calendar import session_end
 from .config import FeedConfig
 from .types import Bar1m, Bar5m
 
@@ -66,7 +67,7 @@ class BarBuilder:
         return b if b.time() < self.close_t else None
 
     def expected_minutes(self, bucket: datetime) -> List[datetime]:
-        end = min(bucket + timedelta(minutes=self.n), datetime.combine(bucket.date(), self.close_t))
+        end = min(bucket + timedelta(minutes=self.n), session_end(bucket.date(), self.close_t))
         return [bucket + timedelta(minutes=i) for i in range(int((end - bucket).total_seconds() // 60))]
 
     # feeding -----------------------------------------------------------------

@@ -76,6 +76,15 @@ Log rotation for the stdout file (the monitor's own `logs/monitor.log` rotates i
 /opt/algotime/logs/monitor.stdout.log { weekly rotate 8 compress missingok notifempty copytruncate }
 ```
 
+## Bitcoin monitor (second task)
+
+Same recipe with `-Argument "-m algotime.monitor --config config.btc.yaml"` and
+`-TaskName "AlgotimeMonitorBTC"`. It never sleeps (24x7 market), logs to
+`logs/monitor_btc.log`, journals to `data/monitor_btc_journal.sqlite`, and needs only
+`DELTA_API_KEY` / `DELTA_API_SECRET` (read permission) in `.env`, or nothing at all for public
+candles. Check first with `python scripts/delta_check.py`. On Linux copy the unit as
+`algotime-monitor-btc.service` with the same argument change.
+
 ## Checks after the first start
 
 - `logs/monitor.log` shows `loaded <id> … status=…` for each strategy (a FAILED strategy is
