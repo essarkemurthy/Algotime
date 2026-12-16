@@ -1,0 +1,52 @@
+# algotime.monitor configuration (copy to config.yaml). No secrets here:
+# Breeze keys and the Telegram token live in .env.
+symbol: NIFTY
+exchange: NSE
+
+# Registry ids to monitor (also --strategy on the command line). A strategy
+# loads only if hypotheses/<ID>.md exists, ledger.md has a row for it and the
+# row is not FAIL. As of 2026-12-16 every registered id (orbx15, pcl15,
+# orb_cpr15) is FAILED, so this list is empty until a hypothesis passes.
+strategies: []
+
+# NSE holidays (ISO dates). The repo keeps no holiday list; fill this from the
+# exchange calendar each year. A weekday with no bars by 09:30 is logged as a
+# possible holiday either way.
+holidays:
+  - 2026-11-10
+
+journal_path: data/monitor_journal.sqlite
+log_path: logs/monitor.log
+heartbeat_minutes: 30
+summary_time: "15:35"
+levels_enabled: false          # VWAP / PDH / PDL / pivot / CPR crossing messages, one per level per day
+
+guards:
+  daily_loss_limit_inr: 3750   # from the journal: your /pnl report for the day, else tracked outcomes
+  max_alerts_per_day: 2
+  cutoff: "14:00"              # no alert whose signal bar closes after this
+  min_bar_index: 3             # none in the first 3 bars unless the hypothesis file says monitor.min_bar_index: N
+  risk_cap_inr: 2300           # stop distance x lot, or the spread's max loss, whichever is larger
+  gap_atr_max: 1.0             # no alerts when |open - prev close| > this x ATR(14)
+  cooldown_bars: 3             # after an alert or an exit
+  stale_restart_minutes: 10    # after a restart, older setups are journaled but not sent
+
+options:
+  enabled: true
+  lot_size: 65
+  strike_step: 50
+  width: 150                   # debit vertical: buy ATM, sell ATM +/- width
+  premium_stop_pct: 0.40
+  wide_spread_pct: 0.03        # flag when the two legs' bid-ask > 3% of the premium
+  stale_seconds: 90
+  min_sessions_to_expiry: 1    # on expiry day use the next weekly
+
+feed:
+  poll_seconds: 30
+  bar_minutes: 5
+  session_open: "09:15"
+  session_close: "15:30"
+  warmup_sessions: 60          # history sessions to seed ATR/ADX/RSI
+  stall_minutes: 3
+  backoff_seconds: [30, 60, 120, 300]
+  bucket_grace_seconds: 90     # wait this long for a late 1-minute bar before closing a bucket
