@@ -31,6 +31,7 @@ the final arbiter (gate 4).
 | NIFTY overnight short premium | SOVN-1520 (2026-11-20) | DRAFT, PARKED (margin, short-side engine) | none (shares the LSTR-0920 fetch) | 0 | — |
 | NIFTY intraday level system (pivots, CPR, Camarilla) | PCL-15 (owner spec of 2026-11-26) | **FAIL**, frozen (2026-11-26) | nifty_1m 2015-01-01 .. 2021-12-31 (gates) + 2022-01-03 .. 2026-11-25 (confirmation) | 1 | reports/pcl_nifty_verdict_2026-11-26.md |
 | NIFTY opening-range breakout (variant 2) | ORBX-15 (2026-11-26): ORB + ADX ≥ 20 + RSI side, same exits as ORB-CPR-15 | **FAIL**, frozen (2026-11-26); bar was CI lower bound > 0.02 R | nifty_1m 2015-01-01 .. 2021-12-31 (gates) + 2022-01-03 .. 2026-11-25 (confirmation) | 1 (family total 2) | reports/orbx_nifty_verdict_2026-11-26.md |
+| Stock-universe cross-sectional momentum (daily) | XSMOM-D (2026-12-17) | DRAFT, awaiting owner approval | none yet (candles 1d, 109 equities 2013-01 .. 2026-12-16, reserved; survivorship-biased universe, equal-weight benchmark) | 0 | — |
 
 No further ORB-CPR variant may be validated on 2022-2026 NIFTY data. After 2026-11-26, NIFTY 1-minute data
 2015-2026 is consumed for the opening-range-breakout family (ORB-CPR-15, ORBX-15) and the pivot/Camarilla
